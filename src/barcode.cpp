@@ -75,18 +75,20 @@ static size_t orientation_count(size_t stem_length) {
 }
 
 static size_t count_stems(size_t stem_length, const StemLimits& limits) {
-    size_t free_pairs = stem_length - limits.terminal_gc;
+    size_t closing = closing_pair_count(limits);
+    size_t fixed = limits.terminal_gc + closing;
+    size_t free_pairs = stem_length - fixed;
     size_t max_au = std::min(limits.max_au, free_pairs);
-    size_t max_gc = std::min(limits.max_gc - limits.terminal_gc, free_pairs);
+    size_t max_gc = std::min(limits.max_gc - fixed, free_pairs);
     size_t max_gu = std::min(limits.max_gu, free_pairs);
     CountTable table = count_kind_sequences(free_pairs, max_au, max_gc, max_gu);
     size_t kinds = sum_table(table, free_pairs, max_gu);
-    return saturating_mul(kinds, orientation_count(stem_length));
+    return saturating_mul(kinds, orientation_count(stem_length - closing));
 }
 
 size_t count_hairpins(size_t stem_length, const StemLimits& limits) {
     validate_stem_length(stem_length, limits);
-    return saturating_mul(count_stems(stem_length, limits), tetraloop_count());
+    return saturating_mul(count_stems(stem_length, limits), tetraloop_count(limits));
 }
 
 static std::string random_unique_barcode(
