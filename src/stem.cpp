@@ -20,6 +20,21 @@ struct PairBudget {
 };
 
 static const std::vector<std::string> TETRALOOPS = {"TTCG", "GTGA", "TACG"};
+
+// The 16 GNNA loops. With a 5'-C.G-3' closing pair they form the d(cGNNAg) family of stable DNA hairpins.
+static std::vector<std::string> make_gnna_loops() {
+    const std::string bases = {BASE_A, BASE_C, BASE_G, BASE_T};
+    std::vector<std::string> loops;
+    for (char first : bases) {
+        for (char second : bases) {
+            loops.push_back(std::string{BASE_G, first, second, BASE_A});
+        }
+    }
+    return loops;
+}
+
+static const std::vector<std::string> DNA_LOOPS = make_gnna_loops();
+static const BasePair DNA_CLOSING_PAIR = {BASE_C, BASE_G};
 static const std::vector<BasePair> AU_PAIRS = {{BASE_A, BASE_T}, {BASE_T, BASE_A}};
 static const std::vector<BasePair> GC_PAIRS = {{BASE_G, BASE_C}, {BASE_C, BASE_G}};
 static const std::vector<BasePair> GU_PAIRS = {{BASE_G, BASE_T}, {BASE_T, BASE_G}};
@@ -37,6 +52,14 @@ static size_t pair_capacity(const StemLimits& limits) {
     return saturating_add(saturating_add(limits.max_au, limits.max_gc), limits.max_gu);
 }
 
+size_t closing_pair_count(const StemLimits& limits) {
+    return limits.dna ? 1 : 0;
+}
+
+static const std::vector<std::string>& loops_for(const StemLimits& limits) {
+    return limits.dna ? DNA_LOOPS : TETRALOOPS;
+}
+
 void validate_stem_length(size_t stem_length, const StemLimits& limits) {
     if (stem_length < SHORTEST_STEM) {
         throw std::runtime_error(
@@ -52,6 +75,23 @@ void validate_stem_length(size_t stem_length, const StemLimits& limits) {
         throw std::runtime_error(
             "The terminal GC count " + std::to_string(limits.terminal_gc) +
             " exceeds the maximum GC count " + count_text(limits.max_gc));
+    }
+    if (limits.dna) {
+        if (limits.max_gu > 0) {
+            throw std::runtime_error(
+                "DNA hairpins do not allow GU pairs, but the maximum GU count is " + count_text(limits.max_gu));
+        }
+        size_t fixed = limits.terminal_gc + closing_pair_count(limits);
+        if (fixed > stem_length) {
+            throw std::runtime_error(
+                "The terminal GC count " + std::to_string(limits.terminal_gc) +
+                " and the closing C.G pair exceed the stem length " + std::to_string(stem_length));
+        }
+        if (fixed > limits.max_gc) {
+            throw std::runtime_error(
+                "The terminal GC count " + std::to_string(limits.terminal_gc) +
+                " and the closing C.G pair exceed the maximum GC count " + count_text(limits.max_gc));
+        }
     }
     if (pair_capacity(limits) < stem_length) {
         throw std::runtime_error(
@@ -76,6 +116,10 @@ size_t hairpin_length(size_t stem_length) {
 
 size_t tetraloop_count() {
     return TETRALOOPS.size();
+}
+
+size_t tetraloop_count(const StemLimits& limits) {
+    return loops_for(limits).size();
 }
 
 static PairKind pair_kind(const BasePair& pair) {
@@ -121,10 +165,17 @@ static std::vector<BasePair> random_stem(size_t stem_length, const StemLimits& l
         pairs.push_back(sample_element(GC_PAIRS, rng));
         spend(budget.gc);
     }
-    while (pairs.size() < stem_length) {
+    size_t closing = closing_pair_count(limits);
+    for (size_t i = 0; i < closing; i++) {
+        spend(budget.gc);
+    }
+    while (pairs.size() < stem_length - closing) {
         pairs.push_back(random_pair(budget, rng));
     }
     std::shuffle(pairs.begin() + limits.terminal_gc, pairs.end(), rng);
+    if (closing > 0) {
+        pairs.push_back(DNA_CLOSING_PAIR);
+    }
     return pairs;
 }
 
@@ -141,5 +192,5 @@ static std::string join_hairpin(const std::vector<BasePair>& pairs, const std::s
 std::string random_hairpin(size_t stem_length, const StemLimits& limits, Rng& rng) {
     validate_stem_length(stem_length, limits);
     std::vector<BasePair> pairs = random_stem(stem_length, limits, rng);
-    return join_hairpin(pairs, sample_element(TETRALOOPS, rng));
+    return join_hairpin(pairs, sample_element(loops_for(limits), rng));
 }

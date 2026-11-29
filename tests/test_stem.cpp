@@ -1,3 +1,5 @@
+#include <set>
+
 #include "doctest.hpp"
 #include "helpers.hpp"
 #include "sequence.hpp"
@@ -53,6 +55,87 @@ TEST_CASE("random_hairpin respects the GC and GU limits") {
         }
         CHECK(gc <= 2);
     }
+}
+
+static StemLimits dna_limits() {
+    StemLimits limits = test_limits();
+    limits.dna = true;
+    return limits;
+}
+
+TEST_CASE("DNA hairpins use GNNA loops closed by a C.G pair") {
+    Rng rng = make_rng(6);
+    StemLimits limits = dna_limits();
+    for (size_t stem = 4; stem <= 13; stem++) {
+        for (int i = 0; i < 40; i++) {
+            std::string hairpin = random_hairpin(stem, limits, rng);
+            REQUIRE(hairpin.size() == hairpin_length(stem));
+            std::string loop = hairpin.substr(stem, HAIRPIN_LOOP_LENGTH);
+            CHECK(loop[0] == 'G');
+            CHECK(loop[3] == 'A');
+            CHECK(hairpin[stem - 1] == 'C');
+            CHECK(hairpin[stem + HAIRPIN_LOOP_LENGTH] == 'G');
+            for (size_t j = 0; j < stem; j++) {
+                CHECK(is_pair(hairpin[j], hairpin[hairpin.size() - 1 - j]));
+            }
+        }
+    }
+}
+
+TEST_CASE("DNA hairpins never pair G with T") {
+    Rng rng = make_rng(7);
+    StemLimits limits = dna_limits();
+    for (int i = 0; i < 200; i++) {
+        std::string hairpin = random_hairpin(9, limits, rng);
+        for (size_t j = 0; j < 9; j++) {
+            std::string pair = {hairpin[j], hairpin[hairpin.size() - 1 - j]};
+            CHECK(pair != "GT");
+            CHECK(pair != "TG");
+        }
+    }
+}
+
+TEST_CASE("DNA hairpins keep the GC pair at the open end and use every GNNA loop") {
+    Rng rng = make_rng(8);
+    StemLimits limits = dna_limits();
+    limits.terminal_gc = 2;
+    std::set<std::string> loops;
+    for (int i = 0; i < 400; i++) {
+        std::string hairpin = random_hairpin(8, limits, rng);
+        CHECK(is_gc_pair(hairpin[0], hairpin.back()));
+        CHECK(is_gc_pair(hairpin[1], hairpin[hairpin.size() - 2]));
+        loops.insert(hairpin.substr(8, HAIRPIN_LOOP_LENGTH));
+    }
+    CHECK(loops.size() == 16);
+}
+
+TEST_CASE("DNA hairpins count the closing pair against the GC limit") {
+    Rng rng = make_rng(9);
+    StemLimits limits = dna_limits();
+    limits.max_gc = 3;
+    for (int i = 0; i < 100; i++) {
+        std::string hairpin = random_hairpin(10, limits, rng);
+        size_t gc = 0;
+        for (size_t j = 0; j < 10; j++) {
+            if (is_gc_pair(hairpin[j], hairpin[hairpin.size() - 1 - j])) gc++;
+        }
+        CHECK(gc <= 3);
+    }
+}
+
+TEST_CASE("DNA limits reject GU pairs and over-fixed stems") {
+    StemLimits limits = dna_limits();
+    CHECK_NOTHROW(validate_stem_limits(limits));
+    limits.max_gu = 1;
+    CHECK_THROWS(validate_stem_limits(limits));
+    limits = dna_limits();
+    limits.terminal_gc = 5;
+    limits.max_gc = 5;
+    CHECK_THROWS(validate_stem_limits(limits));
+    limits = dna_limits();
+    limits.terminal_gc = 7;
+    limits.min_length = 7;
+    CHECK_THROWS(validate_stem_limits(limits));
 }
 
 TEST_CASE("validate_stem_limits rejects inconsistent limits") {

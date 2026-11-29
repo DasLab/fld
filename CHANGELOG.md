@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- `--dna` builds DNA hairpins for padding and barcodes. The loops are the 16 GNNA loops instead of TTCG, GTGA and TACG, every hairpin is closed by a 5'-C.G-3' pair so that it forms a d(cGNNAg) hairpin, and GU pairs are rejected. The closing pair counts against `--max-gc`, and the barcode capacity is counted with the new loops and the fixed closing pair.
+- With `--dna` and read prediction on, `fld` warns that `rn-coverage` models RNA.
+
 ## [1.0.0] - 2026-10-13
 
 A rewrite with no dependencies. It builds with `make` and has three subcommands: `pipeline`, `barcodes`, and `m2`. Designing one million sequences with barcodes and without prediction is about 20% faster.

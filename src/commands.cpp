@@ -1,5 +1,6 @@
 #include "commands.hpp"
 
+#include <iostream>
 #include <optional>
 
 #include "barcode.hpp"
@@ -29,6 +30,7 @@ static const std::string MAX_AU_OPTION = "--max-au";
 static const std::string MAX_GC_OPTION = "--max-gc";
 static const std::string MAX_GU_OPTION = "--max-gu";
 static const std::string TERMINAL_GC_OPTION = "--terminal-gc";
+static const std::string DNA_OPTION = "--dna";
 
 static void add_output_option(Command& command, const std::string& help) {
     command.add_option(OUTPUT_OPTION, help);
@@ -41,6 +43,7 @@ static void add_pair_options(Command& command) {
     command.add_option(MAX_GC_OPTION, "Maximum GC pairs per stem", count_text(defaults.max_gc));
     command.add_option(MAX_GU_OPTION, "Maximum GU pairs per stem", count_text(defaults.max_gu));
     command.add_option(TERMINAL_GC_OPTION, "GC pairs at the open end of each stem", count_text(defaults.terminal_gc));
+    command.add_flag(DNA_OPTION, "Build DNA hairpins: GNNA loops closed by a C.G pair, no GU pairs");
 }
 
 static void add_padding_options(Command& command) {
@@ -60,6 +63,7 @@ static StemLimits pair_limits_from(const Command& command) {
     limits.max_gc = command.count_value(MAX_GC_OPTION);
     limits.max_gu = command.count_value(MAX_GU_OPTION);
     limits.terminal_gc = command.size_value(TERMINAL_GC_OPTION);
+    limits.dna = command.flag(DNA_OPTION);
     return limits;
 }
 
@@ -104,6 +108,10 @@ static PipelineOptions pipeline_options_from(const Command& command) {
     options.stem = stem_limits_from(command);
     options.m2 = command.flag(M2_OPTION);
     options.predict = !command.flag(NO_PREDICT_OPTION);
+    if (options.stem.dna && options.predict) {
+        std::cerr << "Warning: rn-coverage predicts reads of RNA. Its read counts for DNA hairpins are not calibrated; "
+                     "pass --no-predict to assign padding and barcodes at random.\n";
+    }
     options.sort = parse_sort_order(command.value(SORT_OPTION));
     options.seed = seed_from(command);
     return options;

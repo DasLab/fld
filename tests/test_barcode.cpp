@@ -1,3 +1,5 @@
+#include <set>
+
 #include "doctest.hpp"
 #include "helpers.hpp"
 #include "barcode.hpp"
@@ -64,6 +66,48 @@ TEST_CASE("count_hairpins counts stems and loops") {
     limits.terminal_gc = 1;
     // Every pair is GC, so the only freedom is the orientation of each pair and the loop.
     CHECK(count_hairpins(4, limits) == 16 * tetraloop_count());
+}
+
+TEST_CASE("count_hairpins counts DNA stems and GNNA loops") {
+    StemLimits limits = test_limits();
+    limits.dna = true;
+    limits.max_au = 0;
+    limits.max_gc = 4;
+    limits.max_gu = 0;
+    limits.terminal_gc = 1;
+    // The closing pair is fixed, so three pairs are free to orient.
+    CHECK(count_hairpins(4, limits) == 8 * 16);
+    CHECK(tetraloop_count(limits) == 16);
+}
+
+TEST_CASE("count_hairpins matches the DNA hairpins that can be generated") {
+    Rng rng = make_rng(12);
+    StemLimits limits = test_limits();
+    limits.dna = true;
+    limits.max_au = 1;
+    limits.max_gc = 5;
+    limits.terminal_gc = 1;
+    std::set<std::string> seen;
+    for (int i = 0; i < 20000; i++) {
+        seen.insert(random_hairpin(4, limits, rng));
+    }
+    CHECK(seen.size() <= count_hairpins(4, limits));
+    CHECK(seen.size() >= count_hairpins(4, limits) * 9 / 10);
+}
+
+TEST_CASE("random_barcodes under DNA limits are separated and respect the loop and closing pair") {
+    Rng rng = make_rng(13);
+    StemLimits limits = test_limits();
+    limits.dna = true;
+    std::vector<std::string> barcodes = random_barcodes(200, 6, limits, rng);
+    for (size_t i = 0; i < barcodes.size(); i++) {
+        CHECK(barcodes[i][5] == 'C');
+        CHECK(barcodes[i][6] == 'G');
+        CHECK(barcodes[i][9] == 'A');
+        for (size_t j = i + 1; j < barcodes.size(); j++) {
+            CHECK(hamming_distance(barcodes[i], barcodes[j]) >= 2);
+        }
+    }
 }
 
 TEST_CASE("count_hairpins saturates for long stems") {

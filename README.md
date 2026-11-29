@@ -74,6 +74,18 @@ fld pipeline designs.fasta \
     --no-predict
 ```
 
+Design a library of DNA hairpins, for padding and barcodes that must fold as DNA. `--dna` replaces the RNA tetraloops with the 16 GNNA loops, closes every hairpin with a 5'-C.G-3' pair (the d(cGNNAg) family), and rejects GU pairs. `rn-coverage` models RNA, so run DNA libraries with `--no-predict`:
+
+```sh
+TEMPLATE=const:GGGAACGACTCGAGTAGAGTCGAAAA,padding,design,barcode:13,const:AAAAGAAACAACAACAACAAC
+fld pipeline designs.fasta \
+    -o library \
+    --construct-length 177 \
+    --construct-template $TEMPLATE \
+    --no-predict \
+    --dna
+```
+
 ## Construct Template
 
 `--construct-template` describes the construct from 5' to 3' as a comma-separated list of regions.
@@ -168,6 +180,7 @@ The first word of each FASTA header names the design. It must not be empty, and 
 | `--max-gc N` | Maximum GC pairs per stem (default unlimited). |
 | `--max-gu N` | Maximum GU pairs per stem (default 0). |
 | `--terminal-gc N` | GC pairs at the open end of each stem, which keep it from fraying (default 1). |
+| `--dna` | Build DNA hairpins: GNNA loops, a C.G closing pair at the loop end of each stem, and no GU pairs. The closing pair counts against `--max-gc` (default off). |
 
 The three maximums accept `unlimited`. The pair limits apply to padding and to every barcode region. If the run reports that there are not enough barcodes, increase the barcode stem length or raise `--max-gu`.
 
